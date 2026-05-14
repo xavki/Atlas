@@ -29,12 +29,13 @@ def main():
     except Exception as e:
         print(f"[main] TTS no disponible: {e}")
 
-    def agent_factory(on_state, on_log):
+    def agent_factory(on_state, on_log, on_confirm=None):
         speak_fn = (
             (lambda text: tts_instance.speak(text, blocking=True))
             if tts_instance else (lambda text: None)
         )
-        return Agent(on_state=on_state, on_log=on_log, on_speak=speak_fn)
+        return Agent(on_state=on_state, on_log=on_log, on_speak=speak_fn,
+                     on_confirm=on_confirm)
 
     # --- STT (compartida entre listener de escritorio y notas de voz Telegram) ---
     stt = None
@@ -103,22 +104,11 @@ def main():
     except Exception as e:
         print(f"[main] discord disabled: {e}")
 
-    # --- Global hotkey: Ctrl+Espacio ---
+    # --- Atajos de teclado globales (los gestiona la ventana) ---
     try:
-        from ui.hotkey import GlobalHotkey
-
-        def _focus_atlas():
-            win.showNormal()
-            win.raise_()
-            win.activateWindow()
-            try: win.input.setFocus()
-            except Exception: pass
-
-        hk = GlobalHotkey("<ctrl>+<space>")
-        hk.triggered.connect(_focus_atlas)
-        hk.start()
+        win._setup_hotkeys()
     except Exception as e:
-        print(f"[main] hotkey disabled: {e}")
+        print(f"[main] hotkeys disabled: {e}")
 
     win.show()
     sys.exit(app.exec())

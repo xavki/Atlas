@@ -10,7 +10,7 @@ from PyQt6.QtGui import (
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLineEdit, QTextEdit, QLabel, QPushButton, QFrame, QDialog,
-    QDialogButtonBox,
+    QDialogButtonBox, QFileDialog, QComboBox,
 )
 
 
@@ -210,72 +210,96 @@ class ChatLog(QTextEdit):
 
 # --- API Key dialog ----------------------------------------------------------
 
+_PROVIDERS = [
+    ("auto",       "Auto-detectar"),
+    ("gemini",     "Gemini (Google)"),
+    ("anthropic",  "Claude (Anthropic)"),
+    ("openai",     "ChatGPT (OpenAI)"),
+    ("groq",       "Groq"),
+    ("openrouter", "OpenRouter"),
+    ("deepseek",   "DeepSeek"),
+    ("ollama",     "Ollama (local)"),
+]
+
+
 class ApiKeyDialog(QDialog):
-    def __init__(self, current_key: str, parent=None):
+    def __init__(self, current_key: str, current_provider: str = "auto",
+                 current_model: str = "", parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Cambiar API Key")
+        self.setWindowTitle("Configurar modelo / API Key")
         self.setModal(True)
-        self.setFixedWidth(480)
+        self.setFixedWidth(500)
         self.setStyleSheet(f"""
             QDialog {{
                 background: {C.PANEL};
                 border: 1px solid {C.BORDER_B};
                 border-radius: 10px;
             }}
-            QLabel {{
-                color: {C.TEXT_DIM};
-                font-size: 9pt;
-                background: transparent;
-            }}
+            QLabel {{ color: {C.TEXT_DIM}; font-size: 9pt; background: transparent; }}
             QLineEdit {{
-                background: {C.BG};
-                color: {C.TEXT};
-                border: 1px solid {C.BORDER};
-                border-radius: 6px;
-                padding: 8px 12px;
-                font-size: 10pt;
-                font-family: Consolas;
+                background: {C.BG}; color: {C.TEXT};
+                border: 1px solid {C.BORDER}; border-radius: 6px;
+                padding: 8px 12px; font-size: 10pt; font-family: Consolas;
             }}
             QLineEdit:focus {{ border: 1px solid {C.PRI_DIM}; }}
+            QComboBox {{
+                background: {C.BG}; color: {C.TEXT};
+                border: 1px solid {C.BORDER}; border-radius: 6px;
+                padding: 7px 12px; font-size: 10pt;
+            }}
+            QComboBox:focus {{ border: 1px solid {C.PRI_DIM}; }}
+            QComboBox QAbstractItemView {{
+                background: {C.PANEL_2}; color: {C.TEXT};
+                selection-background-color: {C.PRI_DIM};
+            }}
             QPushButton {{
-                background: {C.PANEL_2};
-                color: {C.TEXT};
-                border: 1px solid {C.BORDER};
-                border-radius: 6px;
-                padding: 8px 18px;
-                font-weight: bold;
+                background: {C.PANEL_2}; color: {C.TEXT};
+                border: 1px solid {C.BORDER}; border-radius: 6px;
+                padding: 8px 18px; font-weight: bold;
             }}
             QPushButton:hover {{ border: 1px solid {C.PRI_DIM}; color: {C.PRI}; }}
         """)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(12)
+        layout.setSpacing(10)
 
-        title = QLabel("GEMINI API KEY")
+        title = QLabel("MODELO Y API KEY")
         title.setStyleSheet(
             f"color:{C.PRI}; font-size:11pt; font-weight:bold; "
             f"letter-spacing:3px; background:transparent;"
         )
         layout.addWidget(title)
 
-        hint = QLabel("Obtén tu clave gratuita en aistudio.google.com/apikey")
-        hint.setStyleSheet(f"color:{C.TEXT_LOW}; font-size:8pt; background:transparent;")
-        layout.addWidget(hint)
+        # Proveedor
+        layout.addWidget(QLabel("Proveedor"))
+        self.provider_combo = QComboBox()
+        for pid, plabel in _PROVIDERS:
+            self.provider_combo.addItem(plabel, pid)
+        idx = next((i for i, (pid, _) in enumerate(_PROVIDERS)
+                    if pid == (current_provider or "auto")), 0)
+        self.provider_combo.setCurrentIndex(idx)
+        self.provider_combo.currentIndexChanged.connect(self._on_provider_change)
+        layout.addWidget(self.provider_combo)
 
+        # API Key
+        layout.addWidget(QLabel("API Key"))
         self.key_input = QLineEdit()
         self.key_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self.key_input.setPlaceholderText("AIza…")
         if current_key:
             self.key_input.setText(current_key)
         layout.addWidget(self.key_input)
 
-        # Show/hide toggle
         show_row = QHBoxLayout()
+        self._hint = QLabel("")
+        self._hint.setStyleSheet(
+            f"color:{C.TEXT_LOW}; font-size:8pt; background:transparent;"
+        )
+        show_row.addWidget(self._hint)
         show_row.addStretch()
         self._show_btn = QPushButton("Mostrar")
         self._show_btn.setCheckable(True)
-        self._show_btn.setFixedWidth(90)
+        self._show_btn.setFixedWidth(80)
         self._show_btn.setStyleSheet(
             f"QPushButton {{ background:transparent; color:{C.TEXT_LOW}; "
             f"border:none; font-size:8pt; padding:2px 6px; }}"
@@ -284,6 +308,14 @@ class ApiKeyDialog(QDialog):
         self._show_btn.toggled.connect(self._toggle_visibility)
         show_row.addWidget(self._show_btn)
         layout.addLayout(show_row)
+
+        # Modelo
+        layout.addWidget(QLabel("Modelo (opcional, vacío = por defecto del proveedor)"))
+        self.model_input = QLineEdit()
+        self.model_input.setEchoMode(QLineEdit.EchoMode.Normal)
+        if current_model:
+            self.model_input.setText(current_model)
+        layout.addWidget(self.model_input)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
@@ -294,6 +326,38 @@ class ApiKeyDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
+        self._on_provider_change()
+
+    _HINTS = {
+        "auto":       "Atlas adivina el proveedor por el prefijo de la clave.",
+        "gemini":     "Clave de aistudio.google.com/apikey (empieza por AIza…)",
+        "anthropic":  "Clave de console.anthropic.com (empieza por sk-ant-…)",
+        "openai":     "Clave de platform.openai.com (empieza por sk-…)",
+        "groq":       "Clave GRATIS de console.groq.com (empieza por gsk_…)",
+        "openrouter": "Clave de openrouter.ai (empieza por sk-or-…)",
+        "deepseek":   "Clave de platform.deepseek.com (empieza por sk-…)",
+        "ollama":     "Local: no necesita clave. Requiere Ollama corriendo.",
+    }
+    _MODEL_PLACEHOLDER = {
+        "auto":       "",
+        "gemini":     "gemini-2.5-flash-lite",
+        "anthropic":  "claude-haiku-4-5",
+        "openai":     "gpt-4o-mini",
+        "groq":       "openai/gpt-oss-120b",
+        "openrouter": "openai/gpt-oss-120b:free",
+        "deepseek":   "deepseek-chat",
+        "ollama":     "llama3.2",
+    }
+
+    def _on_provider_change(self):
+        pid = self.provider_combo.currentData()
+        self._hint.setText(self._HINTS.get(pid, ""))
+        self.model_input.setPlaceholderText(
+            self._MODEL_PLACEHOLDER.get(pid, "") or "por defecto"
+        )
+        # Ollama no necesita key
+        self.key_input.setEnabled(pid != "ollama")
+
     def _toggle_visibility(self, visible: bool):
         self.key_input.setEchoMode(
             QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password
@@ -303,17 +367,253 @@ class ApiKeyDialog(QDialog):
     def get_key(self) -> str:
         return self.key_input.text().strip()
 
+    def get_provider(self) -> str:
+        return self.provider_combo.currentData()
+
+    def get_model(self) -> str:
+        return self.model_input.text().strip()
+
+
+# --- Settings dialog (atajos + visibilidad) ----------------------------------
+
+class _HotkeyCapture(QLineEdit):
+    """Campo que captura una combinación de teclas al pulsarla."""
+    def __init__(self, combo: str = "", parent=None):
+        super().__init__(parent)
+        self.setReadOnly(True)
+        self.setText(combo)
+        self.setPlaceholderText("Click aquí y pulsa la combinación…")
+
+    def keyPressEvent(self, e):
+        from PyQt6.QtCore import Qt as _Qt
+        mods = []
+        m = e.modifiers()
+        if m & _Qt.KeyboardModifier.ControlModifier: mods.append("<ctrl>")
+        if m & _Qt.KeyboardModifier.AltModifier:     mods.append("<alt>")
+        if m & _Qt.KeyboardModifier.ShiftModifier:   mods.append("<shift>")
+        if m & _Qt.KeyboardModifier.MetaModifier:    mods.append("<cmd>")
+
+        key = e.key()
+        special = {
+            _Qt.Key.Key_Space: "<space>", _Qt.Key.Key_Return: "<enter>",
+            _Qt.Key.Key_Tab: "<tab>", _Qt.Key.Key_Escape: "<esc>",
+        }
+        if key in special:
+            keyname = special[key]
+        elif _Qt.Key.Key_F1 <= key <= _Qt.Key.Key_F12:
+            keyname = f"<f{key - _Qt.Key.Key_F1 + 1}>"
+        else:
+            txt = e.text().strip().lower()
+            keyname = txt if txt else None
+
+        if keyname and mods:
+            self.setText("+".join(mods + [keyname]))
+        elif keyname and keyname.startswith("<f"):
+            self.setText(keyname)
+
+
+class SettingsDialog(QDialog):
+    def __init__(self, focus_hotkey: str, mute_hotkey: str,
+                 show_tool_calls: bool, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Ajustes")
+        self.setModal(True)
+        self.setFixedWidth(500) if False else self.setFixedWidth(500)
+        self.setStyleSheet(f"""
+            QDialog {{ background:{C.PANEL}; border:1px solid {C.BORDER_B};
+                       border-radius:10px; }}
+            QLabel {{ color:{C.TEXT_DIM}; font-size:9pt; background:transparent; }}
+            QLineEdit {{
+                background:{C.BG}; color:{C.TEXT}; border:1px solid {C.BORDER};
+                border-radius:6px; padding:8px 12px; font-size:10pt;
+                font-family:Consolas;
+            }}
+            QLineEdit:focus {{ border:1px solid {C.PRI_DIM}; }}
+            QPushButton {{
+                background:{C.PANEL_2}; color:{C.TEXT}; border:1px solid {C.BORDER};
+                border-radius:6px; padding:8px 18px; font-weight:bold;
+            }}
+            QPushButton:hover {{ border:1px solid {C.PRI_DIM}; color:{C.PRI}; }}
+            QCheckBox {{ color:{C.TEXT}; font-size:10pt; background:transparent; }}
+        """)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(10)
+
+        title = QLabel("AJUSTES")
+        title.setStyleSheet(
+            f"color:{C.PRI}; font-size:11pt; font-weight:bold; "
+            f"letter-spacing:3px; background:transparent;"
+        )
+        layout.addWidget(title)
+
+        # Atajo para traer Atlas al frente
+        layout.addWidget(QLabel("Atajo para abrir Atlas (global)"))
+        self.focus_input = _HotkeyCapture(focus_hotkey)
+        layout.addWidget(self.focus_input)
+
+        # Atajo para mutear
+        layout.addWidget(QLabel("Atajo para silenciar/activar micro (global, opcional)"))
+        mute_row = QHBoxLayout()
+        self.mute_input = _HotkeyCapture(mute_hotkey)
+        mute_row.addWidget(self.mute_input, 1)
+        clear_mute = QPushButton("limpiar")
+        clear_mute.setFixedWidth(80)
+        clear_mute.clicked.connect(lambda: self.mute_input.setText(""))
+        mute_row.addWidget(clear_mute)
+        layout.addLayout(mute_row)
+
+        hint = QLabel("Haz click en el campo y pulsa la combinación "
+                      "(ej: Ctrl+Alt+M).")
+        hint.setStyleSheet(f"color:{C.TEXT_LOW}; font-size:8pt; background:transparent;")
+        layout.addWidget(hint)
+
+        layout.addSpacing(6)
+
+        # Mostrar consultas de herramientas
+        from PyQt6.QtWidgets import QCheckBox
+        self.show_tools_cb = QCheckBox(
+            "Mostrar las consultas de herramientas en el chat"
+        )
+        self.show_tools_cb.setChecked(show_tool_calls)
+        layout.addWidget(self.show_tools_cb)
+        cb_hint = QLabel("Si está desactivado, no verás las llamadas internas "
+                         "(→ get_time, etc.), solo las respuestas.")
+        cb_hint.setStyleSheet(f"color:{C.TEXT_LOW}; font-size:8pt; background:transparent;")
+        cb_hint.setWordWrap(True)
+        layout.addWidget(cb_hint)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Guardar")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def get_focus_hotkey(self) -> str:
+        return self.focus_input.text().strip()
+
+    def get_mute_hotkey(self) -> str:
+        return self.mute_input.text().strip()
+
+    def get_show_tool_calls(self) -> bool:
+        return self.show_tools_cb.isChecked()
+
+
+# --- File drop zone ----------------------------------------------------------
+
+class FileDropZone(QFrame):
+    """Zona para arrastrar/soltar o seleccionar un archivo. Notifica con un callback."""
+
+    def __init__(self, on_file, parent=None):
+        super().__init__(parent)
+        self._on_file = on_file
+        self.current_file = None
+        self.setAcceptDrops(True)
+        self.setFixedHeight(110)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._apply_style(idle=True)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(2)
+
+        self._icon = QLabel("📎")
+        self._icon.setStyleSheet("font-size:22pt; background:transparent; border:none;")
+        self._icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(self._icon)
+
+        self._label = QLabel("Arrastra un archivo aquí\no haz click para elegir")
+        self._label.setStyleSheet(
+            f"color:{C.TEXT_DIM}; font-size:9pt; background:transparent; border:none;"
+        )
+        self._label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(self._label)
+
+        self._clear = QPushButton("✕ quitar")
+        self._clear.setFixedHeight(20)
+        self._clear.setStyleSheet(
+            f"QPushButton {{ background:transparent; color:{C.TEXT_LOW}; "
+            f"border:none; font-size:8pt; }} "
+            f"QPushButton:hover {{ color:{C.RED}; }}"
+        )
+        self._clear.clicked.connect(self.clear_file)
+        self._clear.hide()
+        lay.addWidget(self._clear)
+
+    def _apply_style(self, idle=True, hover=False):
+        border = C.PRI if hover else (C.BORDER if idle else C.GREEN)
+        bg = C.PANEL_2 if not hover else C.PANEL
+        self.setStyleSheet(
+            f"FileDropZone {{ background:{bg}; border:2px dashed {border}; "
+            f"border-radius:10px; }}"
+        )
+
+    def mousePressEvent(self, _):
+        path, _f = QFileDialog.getOpenFileName(self, "Elige un archivo")
+        if path:
+            self._set_file(path)
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+            self._apply_style(hover=True)
+
+    def dragLeaveEvent(self, _):
+        self._apply_style(idle=(self.current_file is None))
+
+    def dropEvent(self, e):
+        urls = e.mimeData().urls()
+        if urls:
+            self._set_file(urls[0].toLocalFile())
+        self._apply_style(idle=(self.current_file is None))
+
+    def _set_file(self, path: str):
+        self.current_file = path
+        name = Path(path).name
+        if len(name) > 32:
+            name = name[:29] + "..."
+        self._icon.setText("📄")
+        self._label.setText(f"<b style='color:{C.GREEN};'>{name}</b><br>"
+                            f"<span style='color:{C.TEXT_LOW}; font-size:8pt;'>"
+                            f"listo · pídeme algo sobre él</span>")
+        self._clear.show()
+        self._apply_style(idle=False)
+        try:
+            self._on_file(path)
+        except Exception:
+            pass
+
+    def clear_file(self):
+        self.current_file = None
+        self._icon.setText("📎")
+        self._label.setText("Arrastra un archivo aquí\no haz click para elegir")
+        self._clear.hide()
+        self._apply_style(idle=True)
+
 
 # --- Main window -------------------------------------------------------------
 
 class MainWindow(QMainWindow):
     log_signal = pyqtSignal(str, str)
     state_signal = pyqtSignal(str)
+    confirm_signal = pyqtSignal(str)
 
     def __init__(self, agent_factory, listener=None):
         super().__init__()
+        from core.config import settings as _s
         self.listener = listener
         self._agent_factory = agent_factory
+        self.current_file = None
+        self.show_tool_calls = _s.SHOW_TOOL_CALLS
+        self._focus_hotkey = None
+        self._mute_hotkey = None
+        # Confirmación thread-safe para acciones peligrosas
+        self._confirm_event = threading.Event()
+        self._confirm_result = False
         self.setWindowTitle("ATLAS")
         self.resize(1100, 740)
         self.setMinimumSize(900, 600)
@@ -391,6 +691,17 @@ class MainWindow(QMainWindow):
         self._api_key_btn.clicked.connect(self._on_api_key)
         top_bar_layout.addWidget(self._api_key_btn)
 
+        self._settings_btn = QPushButton("⌨  AJUSTES")
+        self._settings_btn.setFixedHeight(28)
+        self._settings_btn.setStyleSheet(
+            f"QPushButton {{ background:{C.PANEL_2}; color:{C.TEXT_DIM}; "
+            f"border:1px solid {C.BORDER}; border-radius:6px; "
+            f"padding:2px 14px; font-size:9pt; font-weight:bold; }}"
+            f"QPushButton:hover {{ color:{C.PRI}; border-color:{C.PRI_DIM}; }}"
+        )
+        self._settings_btn.clicked.connect(self._on_settings)
+        top_bar_layout.addWidget(self._settings_btn)
+
         self._fs_btn = QPushButton("⛶  PANTALLA COMPLETA")
         self._fs_btn.setCheckable(True)
         self._fs_btn.setFixedHeight(28)
@@ -461,6 +772,18 @@ class MainWindow(QMainWindow):
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         leftL.addWidget(self.status_label)
 
+        leftL.addSpacing(6)
+
+        drop_title = QLabel("ARCHIVO")
+        drop_title.setStyleSheet(
+            f"color:{C.TEXT_DIM}; font-size:8pt; letter-spacing:3px; "
+            f"font-weight:bold; background:transparent; border:none;"
+        )
+        leftL.addWidget(drop_title)
+
+        self.drop_zone = FileDropZone(on_file=self._on_file_uploaded)
+        leftL.addWidget(self.drop_zone)
+
         root.addWidget(left)
 
         # --- Right column: chat + input ------------------------------------
@@ -529,13 +852,15 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(content, 1)
 
         # Wire signals
-        self.log_signal.connect(self.log.append_message)
+        self.log_signal.connect(self._append_log)
         self.state_signal.connect(self.orb.set_state)
         self.state_signal.connect(self._update_status)
+        self.confirm_signal.connect(self._show_confirm_dialog)
 
         self.agent = agent_factory(
             on_state=lambda s: self.state_signal.emit(s),
             on_log=lambda role, text: self.log_signal.emit(role, text),
+            on_confirm=self.confirm,
         )
 
         self.log.append_message("system", "ATLAS conectado. Di 'Atlas' o escribe un comando.")
@@ -566,6 +891,125 @@ class MainWindow(QMainWindow):
         )
         self.status_label.setText(label)
 
+    def _on_file_uploaded(self, path: str):
+        self.current_file = path
+        self.log.append_message("system", f"Archivo cargado: {Path(path).name}")
+
+    # --- Log filtrado ------------------------------------------------------
+
+    def _append_log(self, role: str, text: str):
+        # Las "consultas" (tool calls) solo se muestran si está activado
+        if role == "tool" and not self.show_tool_calls:
+            return
+        self.log.append_message(role, text)
+
+    # --- Atajos de teclado globales ----------------------------------------
+
+    def _setup_hotkeys(self):
+        """Crea los atajos globales a partir de la config. Llamar tras construir."""
+        from core.config import settings
+        from ui.hotkey import GlobalHotkey
+        try:
+            if settings.HOTKEY_FOCUS:
+                self._focus_hotkey = GlobalHotkey(settings.HOTKEY_FOCUS)
+                self._focus_hotkey.triggered.connect(self._bring_to_front)
+                self._focus_hotkey.start()
+            if settings.HOTKEY_MUTE:
+                self._mute_hotkey = GlobalHotkey(settings.HOTKEY_MUTE)
+                self._mute_hotkey.triggered.connect(self._toggle_mute_hotkey)
+                self._mute_hotkey.start()
+        except Exception as e:
+            print(f"[ui] hotkeys disabled: {e}")
+
+    def _bring_to_front(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        try:
+            self.input.setFocus()
+        except Exception:
+            pass
+
+    def _toggle_mute_hotkey(self):
+        # Simular click en el botón de mute (thread-safe vía señal de Qt)
+        self.mute_btn.click()
+
+    def _rebind_hotkeys(self, focus_combo: str, mute_combo: str):
+        from ui.hotkey import GlobalHotkey
+        # Focus
+        if self._focus_hotkey:
+            self._focus_hotkey.rebind(focus_combo)
+        elif focus_combo:
+            self._focus_hotkey = GlobalHotkey(focus_combo)
+            self._focus_hotkey.triggered.connect(self._bring_to_front)
+            self._focus_hotkey.start()
+        # Mute
+        if self._mute_hotkey:
+            self._mute_hotkey.rebind(mute_combo)
+        elif mute_combo:
+            self._mute_hotkey = GlobalHotkey(mute_combo)
+            self._mute_hotkey.triggered.connect(self._toggle_mute_hotkey)
+            self._mute_hotkey.start()
+
+    # --- Diálogo de ajustes ------------------------------------------------
+
+    def _on_settings(self):
+        import os
+        from core.config import settings, BASE_DIR
+        dlg = SettingsDialog(
+            focus_hotkey=settings.HOTKEY_FOCUS,
+            mute_hotkey=settings.HOTKEY_MUTE,
+            show_tool_calls=settings.SHOW_TOOL_CALLS,
+            parent=self,
+        )
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        focus_hk = dlg.get_focus_hotkey()
+        mute_hk = dlg.get_mute_hotkey()
+        show_tools = dlg.get_show_tool_calls()
+
+        # Persistir
+        self._write_env_value(BASE_DIR, "HOTKEY_FOCUS", focus_hk)
+        self._write_env_value(BASE_DIR, "HOTKEY_MUTE", mute_hk)
+        self._write_env_value(BASE_DIR, "SHOW_TOOL_CALLS",
+                              "true" if show_tools else "false")
+
+        # Aplicar en caliente
+        settings.HOTKEY_FOCUS = focus_hk
+        settings.HOTKEY_MUTE = mute_hk
+        settings.SHOW_TOOL_CALLS = show_tools
+        self.show_tool_calls = show_tools
+        self._rebind_hotkeys(focus_hk, mute_hk)
+
+        self.log.append_message("system", "Ajustes guardados.")
+
+    # --- Confirmación de acciones peligrosas (thread-safe) -------------------
+
+    def confirm(self, description: str) -> bool:
+        """Llamado desde el hilo del agente. Bloquea hasta que el usuario responde."""
+        self._confirm_event.clear()
+        self._confirm_result = False
+        self.confirm_signal.emit(description)
+        # Esperar (máx 60s) a que el usuario responda en el hilo de la UI
+        self._confirm_event.wait(timeout=60)
+        return self._confirm_result
+
+    def _show_confirm_dialog(self, description: str):
+        from PyQt6.QtWidgets import QMessageBox
+        box = QMessageBox(self)
+        box.setWindowTitle("Confirmar acción")
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setText("Atlas quiere ejecutar una acción potencialmente peligrosa:")
+        box.setInformativeText(description)
+        box.setStandardButtons(
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        result = box.exec()
+        self._confirm_result = (result == QMessageBox.StandardButton.Yes)
+        self._confirm_event.set()
+
     def _on_send(self):
         text = self.input.text().strip()
         if not text:
@@ -574,6 +1018,11 @@ class MainWindow(QMainWindow):
         self.handle_command(text)
 
     def handle_command(self, text: str):
+        # Si hay un archivo cargado, añadir su ruta al mensaje para que el agente
+        # pueda usar la tool file_processor.
+        cf = getattr(self, "current_file", None)
+        if cf:
+            text = f"{text}\n[archivo adjunto: {cf}]"
         threading.Thread(target=self.agent.chat, args=(text,), daemon=True).start()
 
     def _on_mute(self, checked: bool):
@@ -582,38 +1031,72 @@ class MainWindow(QMainWindow):
         self.mute_btn.setText("🔇  MIC OFF" if checked else "🎙  MIC  ON")
 
     def _on_api_key(self):
+        import os
         from core.config import settings, BASE_DIR
-        dlg = ApiKeyDialog(current_key=settings.GEMINI_API_KEY, parent=self)
+        dlg = ApiKeyDialog(
+            current_key=settings.GEMINI_API_KEY,
+            current_provider=settings.LLM_PROVIDER,
+            current_model=settings.GEMINI_MODEL,
+            parent=self,
+        )
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
+
         new_key = dlg.get_key()
-        if not new_key:
+        new_provider = dlg.get_provider()
+        new_model = dlg.get_model()
+
+        # Ollama no necesita key; el resto sí
+        if new_provider != "ollama" and not new_key:
+            self.log.append_message("system", "Falta la API key.")
             return
-        self._write_env_key(BASE_DIR, new_key)
+
+        # Persistir en .env
+        self._write_env_value(BASE_DIR, "GEMINI_API_KEY", new_key)
+        self._write_env_value(BASE_DIR, "LLM_PROVIDER", new_provider)
+        self._write_env_value(BASE_DIR, "GEMINI_MODEL", new_model)
+
+        # Actualizar settings + entorno en caliente
         settings.GEMINI_API_KEY = new_key
-        self.log.append_message("system", "API Key actualizada. Reconectando agente…")
-        self.agent = self._agent_factory(
-            on_state=lambda s: self.state_signal.emit(s),
-            on_log=lambda role, text: self.log_signal.emit(role, text),
+        settings.LLM_PROVIDER = new_provider
+        settings.GEMINI_MODEL = new_model
+        os.environ["GEMINI_API_KEY"] = new_key
+        os.environ["LLM_PROVIDER"] = new_provider
+        os.environ["GEMINI_MODEL"] = new_model
+
+        prov_label = dict(_PROVIDERS).get(new_provider, new_provider)
+        self.log.append_message(
+            "system", f"Reconectando con {prov_label}…"
         )
-        self.log.append_message("system", "Agente reconectado con la nueva clave.")
+        try:
+            self.agent = self._agent_factory(
+                on_state=lambda s: self.state_signal.emit(s),
+                on_log=lambda role, text: self.log_signal.emit(role, text),
+                on_confirm=self.confirm,
+            )
+            self.log.append_message(
+                "system", f"Conectado: {prov_label} · modelo {self.agent.model}"
+            )
+        except Exception as e:
+            self.log.append_message("system", f"Error al conectar: {e}")
 
     @staticmethod
-    def _write_env_key(base_dir: Path, new_key: str):
+    def _write_env_value(base_dir: Path, key: str, value: str):
+        """Escribe o actualiza una variable en .env."""
         env_path = base_dir / ".env"
+        lines = []
         if env_path.exists():
             lines = env_path.read_text(encoding="utf-8").splitlines()
-            updated = False
-            for i, line in enumerate(lines):
-                if line.startswith("GEMINI_API_KEY"):
-                    lines[i] = f"GEMINI_API_KEY={new_key}"
-                    updated = True
-                    break
-            if not updated:
-                lines.append(f"GEMINI_API_KEY={new_key}")
-            env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        else:
-            env_path.write_text(f"GEMINI_API_KEY={new_key}\n", encoding="utf-8")
+        updated = False
+        for i, line in enumerate(lines):
+            stripped = line.lstrip()
+            if stripped.startswith(f"{key}=") and not stripped.startswith("#"):
+                lines[i] = f"{key}={value}"
+                updated = True
+                break
+        if not updated:
+            lines.append(f"{key}={value}")
+        env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def _on_fullscreen(self, checked: bool):
         if checked:

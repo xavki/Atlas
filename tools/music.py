@@ -14,19 +14,26 @@ from core.config import settings
 class PlayMusicTool(Tool):
     name = "play_music"
     description = (
-        "Reproduce una canción, álbum o artista en Spotify. "
-        "Úsalo SIEMPRE para cualquier petición de música, salvo que el usuario "
-        "diga explícitamente 'en YouTube'."
+        "Controla la música en Spotify. Acciones:\n"
+        "- play (por defecto): reproduce una canción/álbum/artista AHORA\n"
+        "- queue: añade una canción a la COLA (suena después de la actual)\n"
+        "- next / previous: salta a la siguiente / anterior\n"
+        "- pause / resume: pausa o reanuda\n"
+        "Úsalo SIEMPRE para música, salvo que el usuario diga 'en YouTube'."
     )
     parameters = {
         "type": "object",
         "properties": {
             "query": {
                 "type": "string",
-                "description": "Canción + artista (ej: 'Bad Michael Jackson')",
-            }
+                "description": "Canción + artista (ej: 'Bad Michael Jackson'). Necesario para play y queue.",
+            },
+            "action": {
+                "type": "string",
+                "description": "play | queue | next | previous | pause | resume (por defecto: play)",
+            },
         },
-        "required": ["query"],
+        "required": [],
     }
 
     def __init__(self):
@@ -55,10 +62,25 @@ class PlayMusicTool(Tool):
         self._sp = spotipy.Spotify(auth_manager=auth)
         return self._sp
 
-    def run(self, query: str = "", **kwargs) -> str:
+    def _device_id(self, sp):
+        devices = sp.devices().get("devices", [])
+        if not devices:
+            return None
+        return next(
+            (d["id"] for d in devices if d.get("is_active")),
+            devices[0]["id"],
+        )
+
+    def _find_track(self, sp, query: str):
+        res = sp.search(q=query, type="track", limit=1)
+        items = res.get("tracks", {}).get("items", [])
+        if not items:
+            return None
+        return items[0]
+
+    def run(self, query: str = "", action: str = "play", **kwargs) -> str:
+        action = (action or "play").lower().strip()
         query = (query or "").strip()
-        if not query:
-            return "Falta el nombre de la canción."
 
         sp = self._client()
         if sp is None:
@@ -66,26 +88,42 @@ class PlayMusicTool(Tool):
                     "SPOTIFY_CLIENT_SECRET en .env.")
 
         try:
-            res = sp.search(q=query, type="track", limit=1)
-            items = res.get("tracks", {}).get("items", [])
-            if not items:
-                return f"No encontré '{query}' en Spotify."
-            track = items[0]
-            uri = track["uri"]
-
-            devices = sp.devices().get("devices", [])
-            if not devices:
+            device_id = self._device_id(sp)
+            if device_id is None:
                 return ("No hay ningún dispositivo Spotify activo. "
                         "Abre Spotify primero.")
 
-            device_id = next(
-                (d["id"] for d in devices if d.get("is_active")),
-                devices[0]["id"],
-            )
+            # --- Controles que no necesitan query ---
+            if action == "next":
+                sp.next_track(device_id=device_id)
+                return "Siguiente canción."
+            if action == "previous":
+                sp.previous_track(device_id=device_id)
+                return "Canción anterior."
+            if action == "pause":
+                sp.pause_playback(device_id=device_id)
+                return "Música pausada."
+            if action == "resume":
+                sp.start_playback(device_id=device_id)
+                return "Música reanudada."
 
-            sp.start_playback(device_id=device_id, uris=[uri])
+            # --- play / queue necesitan query ---
+            if not query:
+                return "Falta el nombre de la canción."
+
+            track = self._find_track(sp, query)
+            if not track:
+                return f"No encontré '{query}' en Spotify."
+            uri = track["uri"]
             name = track["name"]
             artist = track["artists"][0]["name"] if track["artists"] else ""
+
+            if action == "queue":
+                sp.add_to_queue(uri, device_id=device_id)
+                return f"Añadido a la cola: {name} de {artist}."
+
+            # action == play (por defecto)
+            sp.start_playback(device_id=device_id, uris=[uri])
             return f"Reproduciendo {name} de {artist}."
         except Exception as e:
-            return f"Error al reproducir: {e}"
+            return f"Error con Spotify: {e}"

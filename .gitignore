@@ -22,6 +22,7 @@ data/*.mp3
 data/whisper_models/
 data/wake_models/*.onnx
 data/wake_models/*.tflite
+data/chroma/
 
 # --- Modelos descargados ---
 *.bin

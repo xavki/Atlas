@@ -75,6 +75,7 @@ def _cancel_shutdown() -> str:
 
 class SystemTool(Tool):
     name = "system_control"
+    dangerous = True  # puede apagar/suspender/bloquear el equipo
     description = (
         "Controla el sistema operativo: volumen, brillo, bloquear pantalla, "
         "suspender, apagar el equipo. Úsalo cuando el usuario lo pida explícitamente."

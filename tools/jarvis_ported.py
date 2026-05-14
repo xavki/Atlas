@@ -37,6 +37,12 @@ except Exception as e:
     print(f"[jarvis_ported] desktop unavailable: {e}")
     _desktop = None
 
+try:
+    from actions.file_processor import file_processor as _file_processor
+except Exception as e:
+    print(f"[jarvis_ported] file_processor unavailable: {e}")
+    _file_processor = None
+
 
 class ReminderTool(Tool):
     name = "reminder"
@@ -127,3 +133,28 @@ class DesktopTool(Tool):
         if _desktop is None:
             return "desktop no disponible."
         return _desktop(parameters=kwargs, player=None) or "OK."
+
+
+class FileProcessorTool(Tool):
+    name = "file_processor"
+    description = (
+        "Procesa un archivo: imágenes (describir/ocr), PDF (resumir/extraer texto), "
+        "Word/txt (resumir/corregir/traducir), Excel/CSV (analizar/estadísticas), "
+        "código (explicar/revisar), audio/vídeo (transcribir), etc. "
+        "Úsalo cuando el usuario haya subido un archivo y pida algo sobre él. "
+        "Si el mensaje incluye '[archivo adjunto: ruta]', usa esa ruta como file_path."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "file_path":   {"type": "string", "description": "Ruta completa del archivo"},
+            "action":      {"type": "string", "description": "describe|ocr|summarize|extract_text|analyze|explain|transcribe|... (auto si vacío)"},
+            "instruction": {"type": "string", "description": "Instrucción libre si la acción no encaja"},
+        },
+        "required": ["file_path"],
+    }
+
+    def run(self, **kwargs) -> str:
+        if _file_processor is None:
+            return "file_processor no disponible."
+        return _file_processor(parameters=kwargs, player=None) or "OK."

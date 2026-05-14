@@ -1,20 +1,27 @@
-"""Proveedor OpenAI (ChatGPT)."""
+"""Proveedor compatible con la API de OpenAI: OpenAI, Groq, OpenRouter, Ollama."""
 import json
 
 from core.llm.base import LLMProvider, LLMResponse
 
 
-class OpenAIProvider(LLMProvider):
-    name = "openai"
+class OpenAICompatProvider(LLMProvider):
+    """Cualquier backend que hable el protocolo de OpenAI."""
 
-    def __init__(self, api_key: str):
+    def __init__(self, api_key: str, base_url: str | None = None,
+                 provider_name: str = "openai",
+                 default_model: str = "gpt-4o-mini"):
         from openai import OpenAI
-        self.api_key = api_key
-        self.client = OpenAI(api_key=api_key)
+        self.name = provider_name
+        self.api_key = api_key or "ollama"  # Ollama no necesita key real
+        self._default_model = default_model
+        kwargs = {"api_key": self.api_key}
+        if base_url:
+            kwargs["base_url"] = base_url
+        self.client = OpenAI(**kwargs)
 
     @property
     def default_model(self) -> str:
-        return "gpt-4o-mini"
+        return self._default_model
 
     def _convert_history(self, system_prompt: str, history: list[dict]):
         out = [{"role": "system", "content": system_prompt}]
@@ -56,15 +63,25 @@ class OpenAIProvider(LLMProvider):
 
     def generate(self, system_prompt, history, tools, model=None):
         model = model or self.default_model
-        kwargs = dict(
-            model=model,
-            messages=self._convert_history(system_prompt, history),
-            temperature=0.7,
-        )
+        messages = self._convert_history(system_prompt, history)
+        kwargs = dict(model=model, messages=messages, temperature=0.7)
         if tools:
             kwargs["tools"] = self._convert_tools(tools)
+            kwargs["tool_choice"] = "auto"
 
-        response = self.client.chat.completions.create(**kwargs)
+        try:
+            response = self.client.chat.completions.create(**kwargs)
+        except Exception as e:
+            # Algunos modelos (Llama en Groq) fallan al formatear tool calls.
+            # Reintentar SIN herramientas para al menos dar respuesta de texto.
+            if "tool_use_failed" in str(e) or "function" in str(e).lower():
+                print("[openai_provider] tool calling falló, reintento sin tools")
+                response = self.client.chat.completions.create(
+                    model=model, messages=messages, temperature=0.7,
+                )
+            else:
+                raise
+
         msg = response.choices[0].message
         out = LLMResponse(raw=response)
         if msg.content:
@@ -80,3 +97,7 @@ class OpenAIProvider(LLMProvider):
                 "args": args,
             })
         return out
+
+
+# Compatibilidad con el nombre antiguo
+OpenAIProvider = OpenAICompatProvider

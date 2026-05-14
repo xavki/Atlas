@@ -35,5 +35,13 @@ class GlobalHotkey(QObject):
         try:
             if self._listener:
                 self._listener.stop()
+                self._listener = None
         except Exception:
             pass
+
+    def rebind(self, new_combo: str):
+        """Cambia la combinación en caliente."""
+        self.stop()
+        self.combo = (new_combo or "").strip()
+        if self.combo:
+            self.start()

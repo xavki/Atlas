@@ -32,6 +32,7 @@ def _resolve(path: str) -> Path:
 
 class FilesTool(Tool):
     name = "files"
+    dangerous = True  # puede borrar/mover archivos
     description = (
         "Maneja archivos y carpetas: listar, leer, escribir, copiar, mover, "
         "borrar, buscar. Soporta atajos: desktop/escritorio, downloads/descargas, "

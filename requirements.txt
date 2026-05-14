@@ -1,7 +1,11 @@
 # --- LLM providers ---
 google-genai
+google-generativeai
 anthropic
 openai
+
+# --- Memoria semántica ---
+chromadb
 
 # --- Core ---
 python-dotenv

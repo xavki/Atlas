@@ -14,7 +14,10 @@ def _csv(name: str, default: str = "") -> list[str]:
 class Settings:
     # LLM
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "")
+    # Proveedor explícito: auto | gemini | openai | anthropic | groq |
+    #                      openrouter | deepseek | ollama
+    LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "auto")
 
     # Spotify
     SPOTIFY_CLIENT_ID: str = os.getenv("SPOTIFY_CLIENT_ID", "")
@@ -22,6 +25,11 @@ class Settings:
     SPOTIFY_REDIRECT_URI: str = os.getenv(
         "SPOTIFY_REDIRECT_URI", "http://127.0.0.1:8765/callback"
     )
+
+    # Atajos de teclado globales y UI
+    HOTKEY_FOCUS: str = os.getenv("HOTKEY_FOCUS", "<ctrl>+<space>")
+    HOTKEY_MUTE: str = os.getenv("HOTKEY_MUTE", "")
+    SHOW_TOOL_CALLS: bool = os.getenv("SHOW_TOOL_CALLS", "false").lower() in ("true", "1", "yes")
 
     # Identity & wake
     ASSISTANT_NAME: str = os.getenv("ASSISTANT_NAME", "Atlas")

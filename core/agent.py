@@ -16,11 +16,14 @@ class Agent:
                  on_state: Optional[Callable[[str], None]] = None,
                  on_log: Optional[Callable[[str, str], None]] = None,
                  on_speak: Optional[Callable[[str], None]] = None,
+                 on_confirm: Optional[Callable[[str], bool]] = None,
                  load_history: bool = True,
                  save_history: bool = True):
         self.on_state = on_state or (lambda s: None)
         self.on_log = on_log or (lambda r, t: None)
         self.on_speak = on_speak or (lambda t: None)
+        # Por defecto se permite (los bots ya están restringidos por ID).
+        self.on_confirm = on_confirm or (lambda desc: True)
         self.save_history = save_history
 
         if Agent._shared_tools is None:
@@ -30,20 +33,21 @@ class Agent:
         self.tools = Agent._shared_tools
         self.tools_by_name = {t.name: t for t in self.tools}
 
-        # Auto-detección de proveedor
+        # Proveedor: explícito (settings.LLM_PROVIDER) o auto-detectado.
         api_key = (settings.GEMINI_API_KEY or "").strip()
-        self.provider = detect_provider(api_key)
+        self.provider = detect_provider(api_key, provider_hint=settings.LLM_PROVIDER)
 
-        # Modelo: respeta override del .env SI coincide con el proveedor,
+        # Modelo: respeta el de settings SI parece compatible con el proveedor,
         # si no usa el por defecto del proveedor.
-        override = os.getenv("GEMINI_MODEL", "").strip()
-        valid_prefixes = {
-            "gemini": ("gemini",),
-            "anthropic": ("claude",),
-            "openai": ("gpt", "o1", "o3", "chatgpt"),
-        }
-        prefixes = valid_prefixes.get(self.provider.name, ())
-        if override and any(override.lower().startswith(p) for p in prefixes):
+        override = (settings.GEMINI_MODEL or "").strip()
+        foreign_prefixes = {
+            "gemini":     ("claude", "gpt-", "deepseek"),
+            "anthropic":  ("gemini", "gpt-", "deepseek", "llama", "qwen"),
+            "openai":     ("gemini", "claude"),
+        }.get(self.provider.name, ())
+
+        if override and not any(override.lower().startswith(p)
+                                for p in foreign_prefixes):
             self.model = override
         else:
             self.model = self.provider.default_model
@@ -146,6 +150,17 @@ class Agent:
         system = build_system_prompt(memory_summary)
         tools_schema = [t.schema() for t in self.tools]
 
+        # Cache de tool calls ya ejecutadas en este turno (anti-duplicados)
+        executed: dict[str, str] = {}
+
+        import json as _json
+
+        def _call_key(tc) -> str:
+            try:
+                return tc["name"] + ":" + _json.dumps(tc["args"], sort_keys=True)
+            except Exception:
+                return tc["name"] + ":" + str(tc.get("args"))
+
         for it in range(6):
             response = self._generate_with_retry(system, tools_schema)
             print(f"[agent] iter {it}: text={len(response.text)} "
@@ -162,15 +177,40 @@ class Agent:
 
                 # Ejecutar cada tool y añadir el resultado
                 for tc in response.tool_calls:
+                    key = _call_key(tc)
+                    # Anti-duplicado: si ya se ejecutó esta llamada idéntica,
+                    # devolver el resultado cacheado sin volver a ejecutar.
+                    if key in executed:
+                        self.on_log("tool", f"↺ duplicada ignorada: {tc['name']}")
+                        self.history.append({
+                            "role": "tool",
+                            "tool_call_id": tc["id"],
+                            "name": tc["name"],
+                            "content": executed[key],
+                        })
+                        continue
+
                     tool = self.tools_by_name.get(tc["name"])
                     if tool is None:
                         result = f"Herramienta desconocida: {tc['name']}"
+                    elif getattr(tool, "dangerous", False):
+                        # Pedir confirmación antes de ejecutar acciones peligrosas
+                        desc = f"{tc['name']}({tc['args']})"
+                        self.on_log("tool", f"⚠ confirmación requerida: {desc}")
+                        if self.on_confirm(desc):
+                            result = self._call_tool_with_timeout(
+                                tool, tc["args"], timeout_s=20.0
+                            )
+                        else:
+                            result = "Acción cancelada por el usuario."
+                            self.on_log("tool", "✕ cancelada")
                     else:
                         self.on_log("tool", f"→ {tc['name']}({tc['args']})")
                         result = self._call_tool_with_timeout(
                             tool, tc["args"], timeout_s=20.0
                         )
                     self.on_log("tool", f"← {str(result)[:120]}")
+                    executed[key] = str(result)
                     self.history.append({
                         "role": "tool",
                         "tool_call_id": tc["id"],

@@ -1,5 +1,6 @@
 from tools.base import Tool
 from memory import store
+from memory import semantic
 
 
 class RememberTool(Tool):
@@ -33,6 +34,8 @@ class RememberTool(Tool):
 
     def run(self, category: str = "", key: str = "", value: str = "", **kwargs) -> str:
         store.set_fact(category, key, value)
+        # Guardar también en memoria semántica para búsqueda por significado
+        semantic.add(f"{key}: {value}", kind=f"fact/{category}", source="remember")
         return f"OK ({category}/{key})"
 
 
@@ -58,10 +61,22 @@ class RecallTool(Tool):
         q = (query or "").strip()
         if not q:
             return "Sin consulta."
+        # 1) Búsqueda exacta por palabra clave
         rows = store.search_facts(q)
-        if not rows:
+        parts = [f"{r['key']}={r['value']}" for r in rows[:10]]
+        # 2) Búsqueda semántica (por significado)
+        sem = semantic.search(q, n=5)
+        for s in sem:
+            if s["score"] > 0.35:
+                parts.append(f"{s['text']} (~{s['score']})")
+        if not parts:
             return "Sin resultados."
-        return "; ".join(f"{r['key']}={r['value']}" for r in rows[:10])
+        # Quitar duplicados manteniendo orden
+        seen, uniq = set(), []
+        for p in parts:
+            if p not in seen:
+                seen.add(p); uniq.append(p)
+        return "; ".join(uniq[:12])
 
 
 class ForgetTool(Tool):
