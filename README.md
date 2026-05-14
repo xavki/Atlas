@@ -178,4 +178,4 @@ class MiTool(Tool):
 
 ## 📄 Licencia
 
-Uso personal. Las dependencias mantienen sus respectivas licencias.
+[MIT](LICENSE) © xavki. Las dependencias mantienen sus respectivas licencias.
