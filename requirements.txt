@@ -1,0 +1,44 @@
+# --- LLM providers ---
+google-genai
+anthropic
+openai
+
+# --- Core ---
+python-dotenv
+requests
+
+# --- UI ---
+PyQt6
+pystray
+pynput
+
+# --- Voz ---
+faster-whisper
+edge-tts
+sounddevice
+numpy
+playsound3
+openwakeword
+
+# --- Visión / pantalla ---
+mss
+pillow
+pygetwindow
+
+# --- Tools ---
+spotipy
+duckduckgo-search
+pyautogui
+pyperclip
+send2trash
+youtube-transcript-api
+pycaw
+comtypes
+screen-brightness-control
+
+# --- Canales ---
+python-telegram-bot
+discord.py
+
+# --- Navegador (opcional, pesado ~300MB con chromium) ---
+playwright

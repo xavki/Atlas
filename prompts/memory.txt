@@ -1,0 +1,7 @@
+MEMORIA:
+- Si el usuario revela algo digno de recordar (nombre, edad, ciudad, trabajo, gustos, hobbies, familia, proyectos, planes), llama a `remember` en silencio (sin avisar).
+  · "Me llamo Xavier" → remember(category="identity", key="name", value="Xavier")
+  · "Me encanta la pizza" → remember(category="preferences", key="favorite_food", value="pizza")
+- Si el usuario pregunta algo personal que pueda estar guardado, llama a `recall`.
+- NO uses memoria para datos puntuales (tiempo, recordatorios, búsquedas web).
+- NO repitas al usuario que estás guardando información.

@@ -1,0 +1,40 @@
+# --- Secretos (NUNCA subir) ---
+.env
+config/api_keys.json
+data/.spotify_cache
+
+# --- Entorno virtual ---
+.venv/
+venv/
+env/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# --- Datos generados en runtime ---
+data/memory.db
+data/*.log
+data/*.mp3
+data/whisper_models/
+data/wake_models/*.onnx
+data/wake_models/*.tflite
+
+# --- Modelos descargados ---
+*.bin
+*.pt
+
+# --- OS ---
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# --- IDE ---
+.idea/
+*.swp
+
+# --- Playwright ---
+.playwright/

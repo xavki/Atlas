@@ -1,0 +1,102 @@
+{
+    "folders": [
+        {
+            "name": "Atlas",
+            "path": "."
+        }
+    ],
+    "settings": {
+        "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+        "python.terminal.activateEnvironment": true,
+        "files.exclude": {
+            "**/__pycache__": true,
+            "**/.pytest_cache": true,
+            ".venv": true
+        },
+        "search.exclude": {
+            "**/.venv": true,
+            "**/__pycache__": true,
+            "**/data/whisper_models": true,
+            "**/data/*.db": true
+        },
+        "editor.formatOnSave": false,
+        "editor.rulers": [100],
+        "terminal.integrated.defaultProfile.windows": "PowerShell",
+        "terminal.integrated.cwd": "${workspaceFolder}"
+    },
+    "extensions": {
+        "recommendations": [
+            "anthropic.claude-code",
+            "ms-python.python",
+            "ms-python.vscode-pylance"
+        ]
+    },
+    "launch": {
+        "version": "0.2.0",
+        "configurations": [
+            {
+                "name": "Atlas (con consola)",
+                "type": "debugpy",
+                "request": "launch",
+                "program": "${workspaceFolder}/main.py",
+                "console": "integratedTerminal",
+                "cwd": "${workspaceFolder}",
+                "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+                "justMyCode": false
+            },
+            {
+                "name": "Atlas (sin consola, pythonw)",
+                "type": "debugpy",
+                "request": "launch",
+                "program": "${workspaceFolder}/main.py",
+                "console": "internalConsole",
+                "cwd": "${workspaceFolder}",
+                "python": "${workspaceFolder}/.venv/Scripts/pythonw.exe"
+            }
+        ]
+    },
+    "tasks": {
+        "version": "2.0.0",
+        "tasks": [
+            {
+                "label": "Atlas: arrancar",
+                "type": "shell",
+                "command": "${workspaceFolder}/.venv/Scripts/pythonw.exe",
+                "args": ["main.py"],
+                "options": {
+                    "cwd": "${workspaceFolder}"
+                },
+                "presentation": {
+                    "reveal": "silent",
+                    "panel": "dedicated"
+                },
+                "problemMatcher": []
+            },
+            {
+                "label": "Atlas: cerrar",
+                "type": "shell",
+                "command": "powershell",
+                "args": ["-Command", "Stop-Process -Name pythonw,python -Force -ErrorAction SilentlyContinue"],
+                "presentation": {
+                    "reveal": "silent",
+                    "panel": "shared"
+                },
+                "problemMatcher": []
+            },
+            {
+                "label": "Atlas: instalar dependencias",
+                "type": "shell",
+                "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+                "args": ["-m", "pip", "install", "-r", "requirements.txt"],
+                "options": {
+                    "cwd": "${workspaceFolder}"
+                },
+                "presentation": {
+                    "reveal": "always",
+                    "panel": "dedicated"
+                },
+                "problemMatcher": []
+            }
+        ]
+    }
+}
